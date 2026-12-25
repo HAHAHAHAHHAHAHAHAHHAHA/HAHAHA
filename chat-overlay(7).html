@@ -1,0 +1,273 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Chat overlay</title>
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:transparent}
+body{font:800 40px Roboto,sans-serif;color:#fff;-webkit-font-smoothing:antialiased}
+#chat{position:absolute;bottom:0;left:0;right:0;display:flex;flex-direction:column;overflow-wrap:anywhere}
+.m{line-height:1.7em;padding:0 4px 0 12px;letter-spacing:.1px;text-shadow:2.5px 3px .1rem #000,0 3px .4rem #000,0 0 .3rem #000c}
+.n{font-weight:800;margin-right:8px;text-shadow:.18rem .2rem .1rem #000,0 0 .3rem #000}
+img,.p{vertical-align:middle;filter:drop-shadow(2px 3px .15rem rgba(0,0,0,.8))}
+.b{height:1em;margin-right:6px;position:relative;bottom:2px}
+.p{width:.85em;height:.85em;margin-right:8px;filter:brightness(.7)}
+.n{display:inline-block}
+.tag{display:inline-block;font-size:.5em;line-height:1.5em;padding:0 .3em;margin-right:6px;border-radius:4px;background:#555;vertical-align:middle;text-shadow:none}
+.e{display:inline-grid;vertical-align:middle;margin:-.35em 0;place-items:center}
+.e img{grid-area:1/1;max-height:1.7em;max-width:5em}
+</style>
+<div id="chat"></div>
+<script>
+// ===== PUT YOUR NAMES HERE =====
+let TWITCH = "SyeWoo";
+let KICK = "SyeWooo";
+// Only needed if Kick does not connect by itself:
+let KICK_CHATROOM_ID = "", KICK_USER_ID = "";
+// Own pictures for Kick roles: a file name, an image link, or pasted <svg> code in `backticks`
+// e.g. {moderator: "mod.png", vip: `<svg ...>...</svg>`}
+const KICK_ICONS = {moderator: `<svg data-ds-icon="ModeratorBadge" viewBox="0 0 20 20" xmlns="http://www.w3.org/2000/svg" fill="none" class="inline-block shrink-0 size-[calc(1em*(18/13))]"><use xlink:href="#ds-icon-5f-72-5f-33-63-71-5f-3" fill="url(#ds-icon-5f-72-5f-33-63-71-5f-0)"></use><use xlink:href="#ds-icon-5f-72-5f-33-63-71-5f-3" fill="url(#ds-icon-5f-72-5f-33-63-71-5f-1)"></use><use xlink:href="#ds-icon-5f-72-5f-33-63-71-5f-3" fill="url(#ds-icon-5f-72-5f-33-63-71-5f-2)"></use><defs><linearGradient id="ds-icon-5f-72-5f-33-63-71-5f-0" x1="11.58" x2="2.62" y1="-6.16" y2="23" gradientUnits="userSpaceOnUse"><stop stop-color="#ff6a4a"></stop><stop offset="1" stop-color="#c70c00"></stop></linearGradient><linearGradient id="ds-icon-5f-72-5f-33-63-71-5f-1" x1="9.86" x2="10.18" y1="-1.68" y2="22.98" gradientUnits="userSpaceOnUse"><stop stop-color="#ffc900"></stop><stop offset=".99" stop-color="#ff9500"></stop></linearGradient><linearGradient id="ds-icon-5f-72-5f-33-63-71-5f-2" x1="-7.41" x2="19" y1="27.41" y2="1" gradientUnits="userSpaceOnUse"><stop stop-color="#0095ff"></stop><stop offset=".99" stop-color="#00c7ff"></stop></linearGradient><path id="ds-icon-5f-72-5f-33-63-71-5f-3" fill-rule="evenodd" d="M17.88 1C18.5 1 19 1.5 19 2.13v15.75c0 .62-.5 1.12-1.12 1.12H2.13C1.5 19 1 18.5 1 17.88V2.13C1 1.5 1.5 1 2.13 1zm-7.76 1.68a.56.56 0 0 0-.8 0L5.7 6.31a.56.56 0 0 0 0 .8l.98.97c.22.21.57.21.8 0l.04-.05 1.32 1.33-5.83 5.83a1.25 1.25 0 0 0 1.77 1.77l5.83-5.84 1.33 1.33-.05.04a.56.56 0 0 0 0 .8l.97.97c.22.22.58.22.8 0l3.62-3.62a.56.56 0 0 0 0-.8l-.97-.97a.56.56 0 0 0-.8 0l-.04.04-1.32-1.32a1.25 1.25 0 0 0-1.77-1.77L11.05 4.5l.05-.05a.56.56 0 0 0 0-.8z" clip-rule="evenodd"></path></defs></svg>`};
+// Memory limits (lower = lighter)
+const MAX_MESSAGES = 30, MAX_EMOTES_PER_MESSAGE = 15, MAX_NAME_STYLES = 3000;
+// Twitch GIFs: set SHOW_GIFS to false to show only their text
+const SHOW_GIFS = true, GIF_HEIGHT = 180, MAX_GIFS = 2; // MAX_GIFS: on screen at once
+// ===============================
+const q = new URLSearchParams(location.search);
+TWITCH = (q.get("twitch") || TWITCH).toLowerCase();
+KICK = (q.get("kick") || KICK).toLowerCase();
+document.body.style.fontSize = (q.get("size") || 40) + "px";
+
+const chat = document.getElementById("chat");
+const S = {}; // emote lists
+const badges = {}; let kickSubs = [];
+let twitchId = "", tvSock, btSock;
+const tvIds = new Set();
+
+const el = (tag, cls, text) => Object.assign(document.createElement(tag), {className: cls || "", textContent: text || ""});
+const img = (src, cls) => Object.assign(el("img", cls), {src});
+const json = async u => { const r = await fetch(u, {cache: "no-store"}); if (!r.ok) throw Error(r.status); return r.json(); };
+function note(t) { const d = el("div", "m", t); d.style.opacity = .7; chat.append(d); setTimeout(() => d.remove(), 8000); }
+function sock(url, open, msg) {
+  const w = new WebSocket(url);
+  w.onopen = () => open(w);
+  w.onmessage = e => msg(e.data, w);
+  w.onclose = () => setTimeout(() => sock(url, open, msg), 3000);
+}
+
+// ----- emotes -----
+const tv = e => [e.name, {url: `https://cdn.7tv.app/emote/${e.data?.id || e.id}/2x.webp`, zw: !!(e.data?.flags & 256)}];
+const bt = e => [e.code, {url: `https://cdn.betterttv.net/emote/${e.id}/2x`}];
+const ffz = sets => sets.flatMap(s => s.emoticons.map(e => [e.name, {url: e.urls["2"] || e.urls["1"]}]));
+async function load(key, url, parse) { try { S[key] = new Map(parse(await json(url))); } catch {} }
+function sub(s) {
+  if (tvSock?.readyState === 1) tvSock.send(`{"op":35,"d":${s}}`);
+}
+function listen(type, condition) {
+  const s = JSON.stringify({type, condition});
+  if (!tvIds.has(s)) { tvIds.add(s); sub(s); }
+}
+// 7TV name paints and badges
+const paints = {}, looks = {};
+const rgba = c => `rgba(${c >>> 24},${c >> 16 & 255},${c >> 8 & 255},${(c & 255) / 255})`;
+function cosmetics(platform, id) {
+  for (const t of ["cosmetic.create", "entitlement.create", "entitlement.delete"]) listen(t, {ctx: "channel", platform, id: String(id)});
+}
+function dress(line) {
+  const n = line.querySelector(".n");
+  if (!n) return;
+  const look = looks[line.dataset.src + line.dataset.uid] || {};
+  line.querySelector(".tv7")?.remove();
+  if (look.BADGE) n.before(img(`https://cdn.7tv.app/badge/${look.BADGE}/2x.webp`, "b tv7"));
+  n.style.cssText = "color:" + line.dataset.color;
+  const p = paints[look.PAINT];
+  if (!p) return;
+  const stops = (p.stops || []).map(x => `${rgba(x.color)} ${x.at * 100}%`);
+  const r = p.repeat ? "repeating-" : "";
+  Object.assign(n.style, {
+    backgroundColor: p.color != null ? rgba(p.color) : line.dataset.color,
+    backgroundImage: p.function === "URL" ? `url("${p.image_url}")`
+      : p.function === "RADIAL_GRADIENT" ? `${r}radial-gradient(circle,${stops})`
+      : `${r}linear-gradient(${p.angle || 0}deg,${stops})`,
+    backgroundSize: "100% 100%", backgroundClip: "text", webkitBackgroundClip: "text",
+    webkitTextFillColor: "transparent", textShadow: "none",
+    filter: ["drop-shadow(2px 3px .15rem rgba(0,0,0,.8))", ...(p.shadows || []).map(h =>
+      `drop-shadow(${[h.x_offset, h.y_offset, h.radius].map(v => v * (q.get("size") || 40) / 14 + "px").join(" ")} ${rgba(h.color)})`)].join(" ")
+  });
+}
+function cosmetic(type, o) {
+  if (type === "cosmetic.create") {
+    if (o.kind !== "PAINT") return;
+    paints[o.data.id || o.id] = o.data;
+  } else {
+    if (o.kind !== "PAINT" && o.kind !== "BADGE") return;
+    for (const c of o.user?.connections || []) {
+      const src = {TWITCH: "t", KICK: "k"}[c.platform];
+      if (!src) continue;
+      const key = src + c.id, look = looks[key] || {};
+      delete looks[key]; looks[key] = look; // newest go last
+      if (type === "entitlement.create") look[o.kind] = o.ref_id;
+      else if (look[o.kind] === o.ref_id) delete look[o.kind];
+    }
+  }
+  const keys = Object.keys(looks);
+  keys.slice(0, Math.max(0, keys.length - MAX_NAME_STYLES)).forEach(k => delete looks[k]);
+  [...chat.children].forEach(dress);
+}
+function watch(key, d) {
+  if (d.emote_set?.id) listen("emote_set.update", {object_id: d.emote_set.id});
+  if (d.user?.id) listen("user.update", {object_id: d.user.id});
+  if (d.emote_set) S[key + "set"] = d.emote_set.id;
+  return (d.emote_set?.emotes || []).map(tv);
+}
+function refresh() {
+  load("g7", "https://7tv.io/v3/emote-sets/global", d => d.emotes.map(tv));
+  load("gb", "https://api.betterttv.net/3/cached/emotes/global", d => d.map(bt));
+  load("gf", "https://api.frankerfacez.com/v1/set/global", d => ffz(d.default_sets.map(i => d.sets[i])));
+  if (twitchId) {
+    load("t", "https://7tv.io/v3/users/twitch/" + twitchId, d => watch("t", d));
+    load("b", "https://api.betterttv.net/3/cached/users/twitch/" + twitchId, d => [...d.channelEmotes, ...d.sharedEmotes].map(bt));
+    load("f", "https://api.frankerfacez.com/v1/room/id/" + twitchId, d => ffz(Object.values(d.sets)));
+  }
+  if (KICK_USER_ID) load("k", "https://7tv.io/v3/users/kick/" + KICK_USER_ID, d => watch("k", d));
+}
+// 7TV live updates
+sock("wss://events.7tv.io/v3",
+  w => { if (tvSock) refresh(); tvSock = w; for (const x of tvIds) sub(x); },
+  raw => {
+    const {op, d} = JSON.parse(raw);
+    if (op !== 0) return;
+    if (d.type === "user.update") return refresh(); // you switched emote set
+    const b = d.body;
+    if (/^(cosmetic|entitlement)\./.test(d.type)) return cosmetic(d.type, b.object);
+    for (const key of ["t", "k"]) {
+      if (S[key + "set"] !== b.id || !S[key]) continue;
+      for (const c of [...(b.pulled || []), ...(b.updated || [])]) if (c.old_value) S[key].delete(c.old_value.name);
+      for (const c of [...(b.pushed || []), ...(b.updated || [])]) if (c.value) S[key].set(...tv(c.value));
+    }
+  });
+// BTTV live updates
+function joinBttv() {
+  if (twitchId && btSock?.readyState === 1) btSock.send(JSON.stringify({name: "join_channel", data: {name: "twitch:" + twitchId}}));
+}
+sock("wss://sockets.betterttv.net/ws", w => { if (btSock) refresh(); btSock = w; joinBttv(); },
+  raw => { if (JSON.parse(raw).name?.startsWith("emote_")) { refresh(); setTimeout(refresh, 5000); } });
+// FFZ and backup for the others
+setInterval(() => twitchId && load("f", "https://api.frankerfacez.com/v1/room/id/" + twitchId, d => ffz(Object.values(d.sets))), 30000);
+setInterval(refresh, 300000);
+
+// ----- drawing -----
+function words(line, text, kick) {
+  const lists = [kick && S.k, S.t, S.b, S.f, S.g7, S.gb, S.gf].filter(Boolean);
+  let last = null;
+  for (const w of text.split(" ")) {
+    const hit = lists.find(m => m.has(w))?.get(w);
+    if (!hit) { if (w) { line.append(w + " "); last = null; } continue; }
+    if (hit.zw && last) { last.append(img(hit.url)); continue; }
+    last = el("span", "e"); last.append(img(hit.url)); line.append(last, " ");
+  }
+}
+// turns pasted <svg> code into a picture
+const pic = u => !u.trim().startsWith("<svg") ? u : "data:image/svg+xml," + encodeURIComponent((
+  u.includes("xmlns=") ? u.trim() : u.trim().replace("<svg", '<svg xmlns="http://www.w3.org/2000/svg"')).replaceAll("xlink:href", "href"));
+function add(kick, name, color, icons, id, uid, fill) {
+  const d = el("div", "m"), n = el("span", "n", name + ":");
+  const p = img(`https://www.google.com/s2/favicons?domain=${kick ? "kick.com" : "twitch.tv"}&sz=64`, "p");
+  p.alt = kick ? "K" : "T";
+  Object.assign(d.dataset, {id, uid, src: kick ? "k" : "t", color: color || "#ff4b4b"});
+  d.append(p, ...icons.filter(Boolean).map(u => u.tag ? el("span", "tag", u.tag) : img(pic(u), "b")), n);
+  dress(d);
+  fill(d);
+  [...d.querySelectorAll(".e")].slice(MAX_EMOTES_PER_MESSAGE).forEach(x => x.remove());
+  chat.append(d);
+  // delete messages that scrolled off the top (never keep more than MAX_MESSAGES)
+  while (chat.children.length > 1 && (chat.children.length > MAX_MESSAGES || chat.firstChild.getBoundingClientRect().bottom < 0))
+    chat.firstChild.remove();
+  [...chat.querySelectorAll("img.gif")].slice(0, -MAX_GIFS).forEach(x => x.parentNode.replaceWith("[GIF] "));
+}
+const drop = test => [...chat.children].filter(test).forEach(x => x.remove());
+
+// ----- Twitch -----
+async function twitchBadges() {
+  for (const u of ["global", "channel?login=" + TWITCH]) {
+    try {
+      for (const s of await json("https://api.ivr.fi/v2/twitch/badges/" + u))
+        for (const v of s.versions) badges[s.set_id + "/" + v.id] = v.image_url_2x;
+    } catch {}
+  }
+}
+function twitchLine(line) {
+  if (line.startsWith("PING")) return "PONG :tmi.twitch.tv";
+  const m = line.match(/^(?:@(\S+) )?(?::(\S+) )?(\w+) #\w+(?: :(.*))?$/);
+  if (!m) return;
+  const [, rawTags = "", prefix = "", cmd, body = ""] = m;
+  const t = Object.fromEntries(rawTags.split(";").map(x => [x.split("=")[0], x.slice(x.indexOf("=") + 1)]));
+  if (cmd === "ROOMSTATE" && t["room-id"] && !twitchId) { twitchId = t["room-id"]; refresh(); joinBttv(); cosmetics("TWITCH", twitchId); }
+  if (cmd === "CLEARMSG") drop(x => x.dataset.id === t["target-msg-id"]);
+  if (cmd === "CLEARCHAT") drop(x => x.dataset.src === "t" && (!body || x.dataset.uid === t["target-user-id"]));
+  if (cmd !== "PRIVMSG") return;
+  const text = [...body.replace(/^\u0001ACTION |\u0001$/g, "")];
+  const spots = (t.emotes || "").split("/").filter(Boolean).flatMap(x => {
+    const [id, r] = x.split(":");
+    return r.split(",").map(p => [...p.split("-").map(Number), `https://static-cdn.jtvnw.net/emoticons/v2/${id}/default/dark/2.0`]);
+  });
+  // gifs tag: start-end|id|link, comma separated
+  for (const g of SHOW_GIFS ? (t.gifs || "").split(/,(?=\d+-\d+\|)/) : []) {
+    const [range, , url] = g.split("|");
+    if (url?.startsWith("https://")) spots.push([...range.split("-").map(Number), url, true]);
+  }
+  spots.sort((a, b) => a[0] - b[0]);
+  add(false, t["display-name"] || prefix.split("!")[0], t.color, (t.badges || "").split(",").map(b => badges[b]), t.id, t["user-id"], d => {
+    let i = 0;
+    for (const [a, z, url, gif] of spots) {
+      words(d, text.slice(i, a).join(""));
+      const s = el("span", "e"), pict = img(url);
+      if (gif) Object.assign(pict, {className: "gif"}).style.cssText = `max-height:${GIF_HEIGHT}px;max-width:90vw;filter:none`;
+      s.append(pict);
+      d.append(s, " "); i = z + 1;
+    }
+    words(d, text.slice(i).join(""));
+  });
+}
+if (TWITCH) {
+  twitchBadges();
+  sock("wss://irc-ws.chat.twitch.tv:443",
+    w => { w.send("CAP REQ :twitch.tv/tags twitch.tv/commands"); w.send("NICK justinfan" + (1000 + Math.random() * 8000 | 0)); w.send("JOIN #" + TWITCH); },
+    (raw, w) => raw.split("\r\n").forEach(l => { const reply = l && twitchLine(l); if (reply) w.send(reply); }));
+}
+
+// ----- Kick -----
+async function startKick() {
+  try {
+    const c = await json("https://kick.com/api/v2/channels/" + KICK);
+    KICK_CHATROOM_ID ||= c.chatroom.id; KICK_USER_ID ||= c.user_id;
+    kickSubs = (c.subscriber_badges || []).sort((a, b) => b.months - a.months);
+  } catch {}
+  if (!KICK_CHATROOM_ID) return note("Kick: add KICK_CHATROOM_ID in the file");
+  refresh();
+  if (KICK_USER_ID) cosmetics("KICK", KICK_USER_ID);
+  sock("wss://ws-us2.pusher.com/app/34bf7a0ff419a2a775b9?protocol=7&client=js&version=8.4.0&flash=false",
+    w => w.send(JSON.stringify({event: "pusher:subscribe", data: {channel: `chatrooms.${KICK_CHATROOM_ID}.v2`}})),
+    (raw, w) => {
+      const p = JSON.parse(raw);
+      if (p.event === "pusher:ping") return w.send('{"event":"pusher:pong","data":{}}');
+      const d = typeof p.data === "string" ? JSON.parse(p.data) : p.data;
+      if (p.event.endsWith("MessageDeletedEvent")) drop(x => x.dataset.id === d.message.id);
+      if (p.event.endsWith("UserBannedEvent")) drop(x => x.dataset.src === "k" && x.dataset.uid == d.user.id);
+      if (!p.event.endsWith("ChatMessageEvent")) return;
+      const roles = {broadcaster: "HOST", moderator: "MOD", vip: "VIP", og: "OG", founder: "FOUNDER", verified: "✓", sub_gifter: "GIFTER", staff: "STAFF"};
+      const icons = (d.sender.identity?.badges || []).map(b => b.type === "subscriber"
+        ? kickSubs.find(s => s.months <= b.count)?.badge_image.src
+        : KICK_ICONS[b.type] || (roles[b.type] && {tag: roles[b.type]}));
+      add(true, d.sender.username, d.sender.identity?.color, icons, d.id, d.sender.id, line => {
+        d.content.split(/(\[emote:\d+:[^\]]*\])/).forEach(part => {
+          const m = part.match(/^\[emote:(\d+):/);
+          if (!m) return words(line, part, true);
+          const s = el("span", "e"); s.append(img(`https://files.kick.com/emotes/${m[1]}/fullsize`));
+          line.append(s, " ");
+        });
+      });
+    });
+}
+if (KICK) startKick();
+if (!TWITCH && !KICK) note("Open this file in Notepad and add your channel names");
+refresh();
+</script>
