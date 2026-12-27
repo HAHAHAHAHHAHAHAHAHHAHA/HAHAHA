@@ -43,6 +43,8 @@ KICK = (q.get("kick") || KICK).toLowerCase();
 document.body.style.fontSize = (q.get("size") || 40) + "px";
 
 const chat = document.getElementById("chat");
+// &width=600 in the link makes long messages wrap at that many pixels
+if (q.get("width")) Object.assign(chat.style, {right: "auto", width: q.get("width") + "px"});
 const S = {}; // emote lists
 const badges = {}; let kickSubs = [];
 let twitchId = "", tvSock, btSock;
@@ -267,11 +269,11 @@ async function startKick() {
       if (p.event.endsWith("MessageDeletedEvent")) drop(x => x.dataset.id === d.message.id);
       if (p.event.endsWith("UserBannedEvent")) drop(x => x.dataset.src === "k" && x.dataset.uid == d.user.id);
       if (!p.event.endsWith("ChatMessageEvent")) return;
-      const roles = {broadcaster: "HOST", moderator: "MOD", vip: "VIP", og: "OG", founder: "FOUNDER", verified: "✓", sub_gifter: "GIFTER", staff: "STAFF"};
+      const roles = {broadcaster: "HOST", moderator: "MOD", vip: "VIP", og: "OG", founder: "FOUNDER", verified: "✓", staff: "STAFF"};
       // Kick's newer badges come with their own pictures
-      const v2 = (d.sender.identity?.badges_v2 || []).filter(b => b.selected !== false && b.image_url)
+      const v2 = (d.sender.identity?.badges_v2 || []).filter(b => b.selected !== false && b.image_url && !/gift/i.test(b.name + b.image_url)) // no Kick gifter badges
         .sort((a, b) => a.sort_order - b.sort_order);
-      const icons = (d.sender.identity?.badges || []).filter(b => !v2.some(x => x.name === b.type)).map(b => b.type === "subscriber"
+      const icons = (d.sender.identity?.badges || []).filter(b => !/gift/i.test(b.type) && !v2.some(x => x.name === b.type)).map(b => b.type === "subscriber"
         ? kickSubs.find(s => s.months <= b.count)?.badge_image.src
         : KICK_ICONS[b.type] || (roles[b.type] && {tag: roles[b.type]}));
       icons.push(...v2.map(b => b.image_url));
