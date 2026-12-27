@@ -15,6 +15,10 @@ img,.p{vertical-align:middle;filter:drop-shadow(2px 3px .15rem rgba(0,0,0,.8))}
 .tag{display:inline-block;font-size:.5em;line-height:1.5em;padding:0 .3em;margin-right:6px;border-radius:4px;background:#555;vertical-align:middle;text-shadow:none}
 .e{display:inline-grid;vertical-align:middle;margin:-.35em 0;place-items:center}
 .e img{grid-area:1/1;max-height:1.7em;max-width:5em}
+.clip{display:flex;gap:10px;align-items:center;width:fit-content;max-width:95%;box-sizing:border-box;margin:4px 0;padding:8px;border-radius:10px;background:#1c1e22ee;font-size:.6em;line-height:1.4;text-shadow:none}
+.clip img{height:3.2em;aspect-ratio:16/9;object-fit:cover;border-radius:6px;filter:none}
+.clip div{min-width:0}
+.clip b,.clip span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 </style>
 <div id="chat"></div>
 <script>
@@ -53,6 +57,19 @@ const tvIds = new Set();
 const KICK_LOGO = "data:image/png;base64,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";
 const el = (tag, cls, text) => Object.assign(document.createElement(tag), {className: cls || "", textContent: text || ""});
 const img = (src, cls) => Object.assign(el("img", cls), {src});
+// Hide an entire chat message only when it contains an explicitly linked URL
+// whose hostname begins with "kick" (e.g. www.kickcx.com or https://kickbot.xyz).
+// Plain mentions such as "kick", "kick.com", or "I like Kick" are not links.
+function hasBlockedKickLink(message) {
+  const urls = message.match(/(?:https?:\/\/|www\.)[^\s<>"']+/gi) || [];
+  return urls.some(candidate => {
+    const cleaned = candidate.replace(/[),.!?;:]+$/g, "");
+    try {
+      const url = new URL(cleaned.startsWith("www.") ? "https://" + cleaned : cleaned);
+      return url.hostname.toLowerCase().replace(/^www\./, "").startsWith("kick");
+    } catch { return false; }
+  });
+}
 if (!EMOTE_SHADOW) document.head.append(el("style", "", ".e img{filter:none}"));
 const json = async u => { const r = await fetch(u, {cache: "no-store"}); if (!r.ok) throw Error(r.status); return r.json(); };
 function note(t) { const d = el("div", "m", t); d.style.opacity = .7; chat.append(d); setTimeout(() => d.remove(), 8000); }
@@ -201,6 +218,31 @@ function tidy() {
 }
 const drop = test => [...chat.children].filter(test).forEach(x => x.remove());
 
+// ----- Kick clip preview -----
+const SHOW_CLIPS = true, clips = new Map();
+async function fetchClip(id) {
+  for (let i = 0; i < 3; i++) { // a brand new clip may not be ready yet
+    try { const r = await json("https://kick.com/api/v2/clips/" + id); return r.clip || r; }
+    catch { await new Promise(done => setTimeout(done, 5000)); }
+  }
+}
+async function clipCard(line, text) {
+  const id = SHOW_CLIPS && text.match(/kick\.com\/\S*?(clip_[0-9A-Z]+)/i)?.[1];
+  if (!id) return;
+  if (!clips.has(id)) {
+    clips.set(id, fetchClip(id));
+    if (clips.size > 30) clips.delete(clips.keys().next().value);
+  }
+  const c = await clips.get(id);
+  if (!c?.title || !line.isConnected) return;
+  const card = el("div", "clip"), info = el("div");
+  info.append(el("b", "", c.title), el("span", "", c.creator?.username ? "Clipped by " + c.creator.username : ""));
+  if (c.thumbnail_url) card.append(img(c.thumbnail_url));
+  card.append(info);
+  line.append(card);
+  tidyQueued ||= requestAnimationFrame(tidy);
+}
+
 // ----- Twitch -----
 async function twitchBadges() {
   for (const u of ["global", "channel?login=" + TWITCH]) {
@@ -220,6 +262,7 @@ function twitchLine(line) {
   if (cmd === "CLEARMSG") drop(x => x.dataset.id === t["target-msg-id"]);
   if (cmd === "CLEARCHAT") drop(x => x.dataset.src === "t" && (!body || x.dataset.uid === t["target-user-id"]));
   if (cmd !== "PRIVMSG") return;
+  if (hasBlockedKickLink(body)) return; // suppress sender, badges, icon, and message together
   const text = [...body.replace(/^\u0001ACTION |\u0001$/g, "")];
   const spots = (t.emotes || "").split("/").filter(Boolean).flatMap(x => {
     const [id, r] = x.split(":");
@@ -269,15 +312,19 @@ async function startKick() {
       if (p.event.endsWith("MessageDeletedEvent")) drop(x => x.dataset.id === d.message.id);
       if (p.event.endsWith("UserBannedEvent")) drop(x => x.dataset.src === "k" && x.dataset.uid == d.user.id);
       if (!p.event.endsWith("ChatMessageEvent")) return;
-      const roles = {broadcaster: "HOST", moderator: "MOD", vip: "VIP", og: "OG", founder: "FOUNDER", verified: "✓", staff: "STAFF"};
+      if (hasBlockedKickLink(d.content || "")) return; // suppress the complete chat entry
+      const roles = {broadcaster: "HOST", moderator: "MOD", vip: "VIP", og: "OG", founder: "FOUNDER", verified: "✓", staff: "STAFF", bot: "BOT", sidekick: "SIDEKICK"};
       // Kick's newer badges come with their own pictures
       const v2 = (d.sender.identity?.badges_v2 || []).filter(b => b.selected !== false && b.image_url && !/gift/i.test(b.name + b.image_url)) // no Kick gifter badges
         .sort((a, b) => a.sort_order - b.sort_order);
       const icons = (d.sender.identity?.badges || []).filter(b => !/gift/i.test(b.type) && !v2.some(x => x.name === b.type)).map(b => b.type === "subscriber"
         ? kickSubs.find(s => s.months <= b.count)?.badge_image.src
         : KICK_ICONS[b.type] || (roles[b.type] && {tag: roles[b.type]}));
-      icons.push(...v2.map(b => b.image_url));
+      // Kick's order: level, other picture badges, then roles and sub badge
+      v2.sort((a, b) => /level/i.test(b.name) - /level/i.test(a.name)); // level first
+      icons.unshift(...v2.map(b => b.image_url));
       add(true, d.sender.username, d.sender.identity?.color, icons, d.id, d.sender.id, line => {
+        clipCard(line, d.content);
         d.content.split(/(\[emote:\d+:[^\]]*\])/).forEach(part => {
           const m = part.match(/^\[emote:(\d+):/);
           if (!m) return words(line, part, true);
